@@ -75,6 +75,13 @@ img{width:112px;height:112px;object-fit:cover;border-radius:50%}
 @keyframes up{from{opacity:0;transform:translateY(14px)}}
 @keyframes pop{50%{transform:scale(1.18)}}
 @media (prefers-reduced-motion:reduce){*{animation-duration:.01s!important}}
+.adm{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:0 14px;margin-bottom:10px}
+.adm summary{cursor:pointer;padding:16px 0;font-weight:700;font-size:17px}
+.adm[open]{padding-bottom:14px}.adm[open] summary{color:var(--acc)}
+.person{display:flex;align-items:center;gap:12px;width:100%;text-align:left;border:0;border-top:1px solid var(--line);border-radius:0;background:none;padding:10px 0;margin:0}
+.adm .person{margin-top:4px}
+.person .dp{width:52px;height:52px;font-size:22px;flex:none}
+.person b,.person small{display:block}.person small{color:var(--mute);font-weight:400}
 </style>
 </head>
 <body>
@@ -103,12 +110,16 @@ function runner(ok, fail) {
 var google = { script: { run: runner() } };
 </script>
 <script>
-var D, page = 'Live', filter = '', who = '', pin = '', view = '', marks = [];
+var D, page = 'Live', filter = '', who = '', pin = '', view = '', marks = [], opened = '';
 var $ = function (i) { return document.getElementById(i); };
 function esc(s) { return String(s || '').replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }
 function byId(l, id) { return l.filter(function (x) { return x.id === id; })[0] || {}; }
 function team(id) { return esc(byId(D.teams, id).name); }
-function pair() { return D.teams.slice(0, 2); }
+function pair() {
+  var m = ordered().pop();
+  var p = m ? [m.teamA, m.teamB].map(function (id) { return byId(D.teams, id); }).filter(function (t) { return t.id; }) : [];
+  return p.length === 2 ? p.sort(function (a, b) { return D.teams.indexOf(a) - D.teams.indexOf(b); }) : D.teams.slice(0, 2);
+}
 function winner(m) { return m.win || (Number(m.scoreA) > Number(m.scoreB) ? m.teamA : m.teamB); }
 function rec(list, side) {
   var p = list.filter(side), w = p.filter(function (m) { return winner(m) === side(m); }).length;
@@ -143,7 +154,7 @@ function vs(values, label) {
   }).join('') + '</div>';
 }
 function viewPicker() {
-  return '<section><label>View as <select onchange="view=this.value;render()">' + options(pair(), '', view) + '</select></label></section>';
+  return '<section><label>View as <select onchange="view=this.value;render()">' + options(D.teams, '', view) + '</select></label></section>';
 }
 function dayCard(d) {
   var list = ordered().filter(function (m) { return m.date === d; }), r = teamRec(list, view);
@@ -154,10 +165,21 @@ function dayCard(d) {
 }
 function stat(p) {
   var r = rec(D.matches, sideOf(p.id)), mine = ordered().filter(sideOf(p.id));
-  return '<section class="center">' + avatar(p, true) + '<h2>' + esc(p.name) + '</h2><p class="mute">' + team(p.teamId) + '<br>' + esc(p.info) + '</p>' +
+  return '<section class="center">' + avatar(p, true) + '<h2>' + esc(p.name) + '</h2><p class="mute">' + (p.jersey ? '#' + esc(p.jersey) + ' · ' : '') + (p.role ? esc(p.role) + ' · ' : '') + team(p.teamId) + '<br>' + esc(p.info) + '</p>' +
     '<div class="stats"><div><b>' + r.m + '</b>Matches</div><div class="win"><b>' + r.w + '</b>Won</div><div class="loss"><b>' + r.l + '</b>Lost</div></div>' +
     '<p>Win rate: <b>' + (r.m ? Math.round(r.w * 100 / r.m) : 0) + '%</b></p><h2>Last 10 matches</h2><div class="chips">' +
     mine.slice(-10).map(function (m) { return wl(winner(m) === sideOf(p.id)(m)); }).join('') + '</div>' + link('Back to all players', "profile('')") + '</section>';
+}
+function playerList(action) {
+  return D.players.map(function (p) {
+    var sub = [p.jersey ? '#' + p.jersey : '', p.role, byId(D.teams, p.teamId).name].filter(Boolean).join(' · ');
+    return '<button type="button" class="person" onclick="' + action + '(\'' + p.id + '\')">' + avatar(p) + '<span><b>' + esc(p.name) + '</b><small>' + esc(sub) + '</small></span></button>';
+  }).join('') || '<p class="mute">No players yet.</p>';
+}
+function editPlayer(id) {
+  var s = $('playerPick');
+  s.value = id; fill(s);
+  s.form.scrollIntoView({ behavior: 'smooth' });
 }
 var views = {
   Live: function () {
@@ -177,13 +199,11 @@ var views = {
         return r.w > r.l;
       }).length;
     });
-    return '<section>' + vs(dayWins, 'days won') + '</section><section><h2>Players</h2><div class="grid">' + D.players.map(function (p) {
-      return '<button onclick="profile(\'' + p.id + '\')">' + avatar(p) + esc(p.name) + '</button>';
-    }).join('') + '</div></section>';
+    return '<section>' + vs(dayWins, 'days won') + '</section><section><h2>Players</h2>' + playerList('profile') + '</section>';
   },
   Admin: function () {
     if (!pin) return '<section><form onsubmit="login(event)"><input type="password" name="pin" inputmode="numeric" placeholder="Admin PIN" required><button>Unlock</button></form></section>';
-    var card = function (title, body) { return '<section class="adm"><h2>' + title + '</h2>' + body + '</section>'; };
+    var card = function (title, body) { return '<details class="adm"' + (opened === title ? ' open' : '') + ' ontoggle="toggled(this,\'' + title + '\')"><summary>' + title + '</summary>' + body + '</details>'; };
     var form = function (kind, body, button, id) { return '<form' + (id ? ' id="' + id + '"' : '') + ' onsubmit="send(event,\'' + kind + '\')">' + body + '<button>' + button + '</button></form>'; };
     var last = ordered().pop() || {}, c = D.settings || {};
     var picks = function (key, on) {
@@ -194,22 +214,28 @@ var views = {
     marks = [];
     var seen = {}, saved = ordered().reverse().filter(function (m) { var k = m.batch || m.id; return seen[k] ? false : (seen[k] = true); });
     return card('➕ Match results', form('bulk',
-        '<input type="date" name="date" required><input type="time" name="time" required>' +
+        '<input type="hidden" name="replace"><input type="date" name="date" required><input type="time" name="time" required>' +
         '<label>Team 1 (W/L is for this team)<select name="teamA" required>' + options(D.teams, 'Select team', last.teamA) + '</select></label>' + picks('pa', last.playersA) +
         '<label>Team 2<select name="teamB" required>' + options(D.teams, 'Select team', last.teamB) + '</select></label>' + picks('pb', last.playersB) +
-        '<input type="number" min="1" max="50" placeholder="Total matches today" oninput="boxes(this.value)" required><div id="boxes" class="chips"></div>', 'Save matches')) +
+        '<input type="number" min="1" max="50" id="total" placeholder="Total matches today" oninput="boxes(this.value)" required><div id="boxes" class="chips"></div>', 'Save matches', 'matchForm')) +
       card('👥 Team', form('team', '<select name="id">' + options(D.teams, 'New team') + '</select><input name="name" placeholder="Team name" required>', 'Save team', 'teamForm') +
         D.teams.map(function (t) { return '<div class="row"><span>' + esc(t.name) + '</span><span>' + link('Edit', "editTeam('" + t.id + "')") + ' &nbsp; ' + link('Delete', "delTeam('" + t.id + "')") + '</span></div>'; }).join('')) +
-      card('🧑 Player', form('player', '<select name="id" onchange="fill(this)">' + options(D.players, 'New player') + '</select><input name="name" placeholder="Player name" required>' +
-        '<select name="teamId" required>' + options(D.teams, 'Select team') + '</select><textarea name="info" placeholder="Age, position, jersey number"></textarea><label>Photo <input type="file" name="photo" accept="image/*"></label>', 'Save player')) +
+      card('🧑 Player', form('player', '<select id="playerPick" name="id" onchange="fill(this)">' + options(D.players, 'New player') + '</select><input name="name" placeholder="Player name" required>' +
+        '<input name="jersey" inputmode="numeric" placeholder="Jersey number"><input name="role" placeholder="Role (Setter, Attacker, Libero)"><select name="teamId" required>' + options(D.teams, 'Select team') + '</select><textarea name="info" placeholder="Other details (age etc.)"></textarea><label>Photo <input type="file" name="photo" accept="image/*"></label>', 'Save player') + playerList('editPlayer')) +
       card('📋 Saved entries', saved.map(function (m) {
         var g = m.batch ? D.matches.filter(function (x) { return x.batch === m.batch; }) : [m], a = teamRec(g, m.teamA);
-        return '<div class="row"><span>' + nice(m.date) + ' · ' + team(m.teamA) + ' ' + a.w + ' - ' + a.l + ' ' + team(m.teamB) + '</span>' + link('Delete', "delMatch('" + (m.batch || m.id) + "')") + '</div>';
+        return '<div class="row"><span>' + nice(m.date) + ' · ' + team(m.teamA) + ' ' + a.w + ' - ' + a.l + ' ' + team(m.teamB) + '</span>' + '<span>' + link('Edit', "editMatch('" + (m.batch || m.id) + "')") + ' &nbsp; ' + link('Delete', "delMatch('" + (m.batch || m.id) + "')") + '</span>' + '</div>';
       }).join('')) +
       card('⚙️ Settings', form('settings', '<label>App name<input name="title" value="' + esc(c.title || 'Volleyball') + '" required></label>' +
-        '<label>Team 1 colour<input type="color" name="colorA" value="' + esc(c.colorA || '#1d5fd0') + '"></label><label>Team 2 colour<input type="color" name="colorB" value="' + esc(c.colorB || '#d24f10') + '"></label>', 'Save settings'));
+        '<label>Team 1 colour<input type="color" name="colorA" value="' + esc(c.colorA || '#1d5fd0') + '"></label><label>Team 2 colour<input type="color" name="colorB" value="' + esc(c.colorB || '#d24f10') + '"></label>', 'Save settings')) + '<p class="mute center">Script version: ' + esc(D.v || 'old') + '</p>';
   }
 };
+function toggled(el, title) {
+  if (el.open) {
+    opened = title;
+    Array.prototype.forEach.call(document.querySelectorAll('details.adm'), function (x) { if (x !== el) x.open = false; });
+  } else if (opened === title) opened = '';
+}
 function boxes(n) {
   n = Math.min(Math.max(parseInt(n, 10) || 0, 0), 50);
   while (marks.length < n) marks.push('');
@@ -232,11 +258,12 @@ function render(quiet) {
     return '<button class="' + (n === page ? 'on' : '') + '" onclick="go(\'' + n + '\')">' + n + '</button>';
   }).join('');
   if (!D) return;
+  if (D.v !== 4) note('Apps Script is old: paste new Code.gs and deploy a New version');
   var c = D.settings || {}, st = document.documentElement.style;
   if (c.colorA) st.setProperty('--a', c.colorA);
   if (c.colorB) st.setProperty('--b', c.colorB);
   if (c.title) { document.title = c.title; $('title').textContent = '🏐 ' + c.title; }
-  if (!byId(D.teams, view).id) view = (D.teams[0] || {}).id;
+  if (!byId(D.teams, view).id) view = (pair()[0] || {}).id;
   $('main').className = quiet === true ? '' : 'in';
   $('main').innerHTML = views[page]();
   $('overall').innerHTML = page === 'Live' ? overall() : '';
@@ -263,11 +290,28 @@ function login(e) {
     .withFailureHandler(function (err) { busy(false); pin = ''; note(err.message); }).admin(pin, 'login', {});
 }
 function editTeam(id) { var f = $('teamForm'); f.elements.id.value = id; f.elements.name.value = byId(D.teams, id).name; f.elements.name.focus(); }
-function delTeam(id) { if (confirm('Delete team ' + byId(D.teams, id).name + '?')) call('delTeam', { id: id }, 'Team deleted'); }
+function delTeam(id) {
+  var n = D.matches.filter(function (m) { return m.teamA === id || m.teamB === id; }).length;
+  if (confirm('Delete team ' + byId(D.teams, id).name + (n ? ' and its ' + n + ' saved matches?' : '?'))) call('delTeam', { id: id }, 'Team deleted');
+}
+function editMatch(key) {
+  var g = D.matches.filter(function (m) { return (m.batch || m.id) === key; }), m = g[0], f = $('matchForm');
+  ['date', 'time', 'teamA', 'teamB'].forEach(function (n) { f.elements[n].value = m[n]; });
+  f.elements.replace.value = key;
+  Array.prototype.forEach.call(f.elements, function (x) {
+    if (x.type === 'checkbox') x.checked = (x.name === 'pa' ? m.playersA : m.playersB).split(',').indexOf(x.value) >= 0;
+  });
+  $('total').value = g.length;
+  marks = g.map(function (x) { return winner(x) === x.teamA ? 'W' : 'L'; });
+  boxes(g.length);
+  f.parentNode.open = true;
+  f.scrollIntoView({ behavior: 'smooth' });
+  note('Change the results, then press Save matches');
+}
 function delMatch(id) { if (confirm('Delete this entry?')) call('delMatch', { id: id }, 'Deleted'); }
 function fill(s) {
   var p = byId(D.players, s.value), f = s.form;
-  f.elements.name.value = p.name || ''; f.teamId.value = p.teamId || ''; f.info.value = p.info || '';
+  f.elements.name.value = p.name || ''; f.teamId.value = p.teamId || ''; f.info.value = p.info || ''; f.jersey.value = p.jersey || ''; f.role.value = p.role || '';
 }
 function send(e, action) {
   e.preventDefault();
