@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Volleyball Scorecard</title>
+<style>
+:root{--bg:#f2f6fc;--card:#fff;--fg:#0f1b33;--mute:#5d6b80;--line:#dbe4f0;--a:#1d5fd0;--b:#d24f10;--acc:#1d5fd0;color-scheme:light}
+:root.dark{--bg:#0d1422;--card:#162033;--fg:#eaf0fa;--mute:#9aa9c0;--line:#2a3852;--a:#72a7ff;--b:#ff9a62;--acc:#72a7ff;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;padding:0 0 92px;background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,sans-serif}
+header{display:flex;justify-content:space-between;align-items:center;padding:16px 18px;background:linear-gradient(135deg,#1d5fd0,#0c2f6e);color:#fff;}
+.top{background:linear-gradient(135deg,#1d5fd0,#0c2f6e);color:#fff;border-radius:0 0 22px 22px}
+.top header{background:none}
+#overall{max-width:600px;margin:12px auto 0;padding:0 12px}
+#overall section{margin:0;text-align:center;border-top:4px solid var(--acc)}
+.board{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;font-weight:700}
+.board b{display:block;font-size:46px;line-height:1.2}
+.board span{color:var(--mute);font-weight:400;font-size:13px}
+.bar{display:flex;height:10px;border-radius:9px;overflow:hidden;background:var(--line);margin:10px 0 6px}
+.bar i{background:var(--a)}.bar i+i{background:var(--b)}
+h1{margin:0;font-size:22px}
+h2{font-size:17px;margin:0 0 6px}
+main{max-width:600px;margin:12px auto;padding:0 12px}
+section{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px;margin-bottom:12px}
+button,input,select,textarea{font:inherit;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px}
+button{cursor:pointer}
+form{display:grid;gap:8px}
+form button{background:#ffd23f;border-color:#ffd23f;color:#14203a;font-weight:800}
+#theme{font-size:22px;background:#fff;color:#14203a;padding:8px 12px}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;gap:6px;background:var(--card);border-top:1px solid var(--line);padding:8px 8px calc(8px + env(safe-area-inset-bottom))}
+nav button{flex:1;border:0;padding:10px 2px;font-size:14px}
+nav button.on{background:#ffd23f;color:#14203a;font-weight:800}
+.vs{display:grid;grid-template-columns:1fr 1fr;text-align:center;font-weight:700}
+.vs b{display:block;font-size:52px;line-height:1.25}
+.vs small{display:block;color:var(--mute);font-weight:400;font-size:15px}
+.a{color:var(--a)}.b{color:var(--b)}
+.row{display:flex;justify-content:space-between;gap:8px;padding:9px 0;border-top:1px solid var(--line)}
+.link{border:0;background:none;padding:0;color:var(--acc);font-weight:600}
+table{width:100%;border-collapse:collapse}
+td,th{text-align:left;padding:8px 4px;border-bottom:1px solid var(--line)}
+img{width:112px;height:112px;object-fit:cover;border-radius:50%}
+.mute{color:var(--mute)}
+#load{position:fixed;inset:0;z-index:9;display:none;place-content:center;background:rgba(0,0,0,.25)}
+#load i{width:46px;height:46px;border:5px solid #dcecff;border-top-color:#1d5fd0;border-radius:50%;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+#msg{position:fixed;left:16px;right:16px;bottom:84px;text-align:center;font-weight:700}
+#msg span{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 14px}
+</style>
+</head>
+<body>
+<div class="top"><header><h1>🏐 Volleyball</h1><button id="theme" onclick="theme()" aria-label="Theme badlein"></button></header></div><div id="overall"></div>
+<main id="main">Load ho raha hai…</main>
+<nav id="nav"></nav>
+<div id="load"><i></i></div>
+<div id="msg" role="status"></div>
+<script>
+// Yahan apna /exec wala link daalein
+var API = 'PASTE_EXEC_URL_HERE';
+function runner(ok, fail) {
+  function send(fn, args) {
+    fetch(API, { method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ fn: fn, args: args }) })
+      .then(function (r) { return r.json(); })
+      .then(function (r) { if (!r.ok) throw new Error(r.error); return r.data; })
+      .then(ok, fail);
+  }
+  return {
+    withSuccessHandler: function (f) { return runner(f, fail); },
+    withFailureHandler: function (f) { return runner(ok, f); },
+    getData: function () { send('getData', []); },
+    admin: function (a, b, c) { send('admin', [a, b, c]); }
+  };
+}
+var google = { script: { run: runner() } };
+</script>
+<script>
+var D, page = 'Today', day = '', filter = '', who = '', pin = '';
+var $ = function (i) { return document.getElementById(i); };
+function esc(s) {
+  return String(s || '').replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; });
+}
+function byId(list, id) { return list.filter(function (x) { return x.id === id; })[0] || {}; }
+function team(id) { return esc(byId(D.teams, id).name); }
+function winner(m) { return Number(m.scoreA) > Number(m.scoreB) ? m.teamA : m.teamB; }
+function record(matches, won) {
+  var w = matches.filter(won).length;
+  return [matches.length, w, matches.length - w];
+}
+function teamRec(id, list) {
+  return record(list.filter(function (m) { return m.teamA === id || m.teamB === id; }),
+    function (m) { return winner(m) === id; });
+}
+function table(head, rows) {
+  if (!rows.length) return '<p class="mute">Abhi koi record nahi hai.</p>';
+  return '<table><tr><th>' + head.join('</th><th>') + '</th></tr>' +
+    rows.map(function (r) { return '<tr><td>' + r.join('</td><td>') + '</td></tr>'; }).join('') + '</table>';
+}
+function link(text, code) { return '<button class="link" onclick="' + code + '">' + text + '</button>'; }
+function teamTable(list) {
+  var teams = D.teams.filter(function (t) { return teamRec(t.id, list)[0]; })
+    .sort(function (a, b) { return teamRec(b.id, list)[1] - teamRec(a.id, list)[1]; });
+  return table(['Team', 'Match', 'Win', 'Loss'], teams.map(function (t) {
+    var r = teamRec(t.id, list);
+    return [esc(t.name), r[0], '<b class="win">' + r[1] + '</b>', '<b class="loss">' + r[2] + '</b>'];
+  }));
+}
+function sorted() {
+  return D.matches.slice().sort(function (a, b) { return (b.date + b.time).localeCompare(a.date + a.time); });
+}
+function results(list, del) {
+  return table(['Date / time', 'Match', 'Score', 'Winner'], list.map(function (m) {
+    return [esc(m.date) + ' ' + esc(m.time), team(m.teamA) + ' vs ' + team(m.teamB),
+      esc(m.scoreA) + ' - ' + esc(m.scoreB),
+      '<b class="win">' + team(winner(m)) + '</b>' + (del ? ' ' + link('Delete', "delMatch('" + m.id + "')") : '')];
+  }));
+}
+function photo(p) {
+  return p.photo ? '<img alt="" src="https://drive.google.com/thumbnail?sz=w200&id=' + encodeURIComponent(p.photo) + '">' : '';
+}
+function go(p) { page = p; who = ''; render(); }
+function showDay(d) { filter = d; go('History'); }
+function profile(id) { who = id; render(); }
+
+function pair() { return D.teams.slice(0, 2); }
+function vs(values, label) {
+  return '<div class="vs">' + pair().map(function (t, i) {
+    return '<div class="' + (i ? 'b' : 'a') + '">' + esc(t.name) + '<b>' + values[i] + '</b><small>' + label + '</small></div>';
+  }).join('') + '</div>';
+}
+function wins(list) { return pair().map(function (t) { return teamRec(t.id, list)[1]; }); }
+function dates() {
+  return sorted().map(function (m) { return m.date; }).filter(function (d, i, a) { return a.indexOf(d) === i; });
+}
+function nice(d) { return esc(d.split('-').reverse().join('-')); }
+function playerIds(list, teamId) {
+  var ids = [];
+  list.forEach(function (m) {
+    [[m.teamA, m.playersA], [m.teamB, m.playersB]].forEach(function (x) {
+      if (teamId && x[0] !== teamId) return;
+      x[1].split(',').forEach(function (id) { if (id && ids.indexOf(id) < 0) ids.push(id); });
+    });
+  });
+  return ids;
+}
+function dayCard(d) {
+  var list = sorted().filter(function (m) { return m.date === d; }).reverse(), w = wins(list), t = pair();
+  var first = w[0] >= w[1] ? 0 : 1;
+  var verdict = w[0] === w[1] ? 'Barabar' : '🏆 Winner: ' + esc(t[first].name) + ' • Loser: ' + esc((t[1 - first] || {}).name);
+  return '<section><h2>' + nice(d) + '</h2>' + vs(w, 'matches won') + '<p>' + verdict + '</p>' +
+    list.map(function (m, i) {
+      return '<div class="row"><span>Match ' + (i + 1) + '</span><b>' + esc(m.scoreA) + ' - ' + esc(m.scoreB) + '</b><span class="' +
+        (winner(m) === (t[0] || {}).id ? 'a' : 'b') + '">' + team(winner(m)) + '</span></div>';
+    }).join('') + t.map(function (x, i) {
+      var names = playerIds(list, x.id).map(function (id) { return link(esc(byId(D.players, id).name), "openPlayer('" + id + "')"); });
+      return '<div class="' + (i ? 'b' : 'a') + '">' + esc(x.name) + ' (' + names.length + '): ' + names.join(', ') + '</div>';
+    }).join('') + '</section>';
+}
+function openPlayer(id) { page = 'Stats'; who = id; render(); }
+function busy(on) { $('load').style.display = on ? 'grid' : 'none'; }
+function note(t) {
+  $('msg').innerHTML = '<span>' + esc(t) + '</span>';
+  setTimeout(function () { $('msg').innerHTML = ''; }, 3000);
+}
+var views = {
+  Today: function () {
+    var d = dates()[0];
+    return d ? dayCard(d) : '<section>Abhi koi match nahi hai.</section>';
+  },
+  History: function () {
+    var list = dates().filter(function (d) { return !filter || d === filter; });
+    return '<section><input type="date" aria-label="Date" value="' + filter + '" onchange="showDay(this.value)"> ' +
+      link('Sabhi dikhayein', "showDay('')") + '</section>' + (list.map(dayCard).join('') || '<section>Is date ka koi match nahi.</section>');
+  },
+  Stats: function () {
+    var rec = function (p) {
+      var side = function (m) {
+        if (m.playersA.split(',').indexOf(p.id) >= 0) return m.teamA;
+        if (m.playersB.split(',').indexOf(p.id) >= 0) return m.teamB;
+      };
+      return record(D.matches.filter(side), function (m) { return winner(m) === side(m); });
+    };
+    if (who) {
+      var p = byId(D.players, who), r = rec(p);
+      return '<section><h2>' + esc(p.name) + '</h2>' + photo(p) + '<p>Team: ' + team(p.teamId) + '<br>' + esc(p.info) + '</p>' +
+        '<h2>Career record</h2>' + table(['Match', 'Win', 'Loss', 'Win %'], [r.concat(r[0] ? Math.round(r[1] * 100 / r[0]) + '%' : '-')]) +
+        link('Sabhi players', "go('Stats')") + '</section>';
+    }
+    var days = dates(), dayWins = [0, 0], points = pair().map(function (t) {
+      return D.matches.reduce(function (n, m) {
+        return n + Number(m.teamA === t.id ? m.scoreA : m.teamB === t.id ? m.scoreB : 0);
+      }, 0);
+    });
+    days.forEach(function (d) {
+      var w = wins(D.matches.filter(function (m) { return m.date === d; }));
+      if (w[0] !== w[1]) dayWins[w[0] > w[1] ? 0 : 1]++;
+    });
+    return '<section>' + vs(wins(D.matches), 'matches won') + '</section><section>' + vs(dayWins, 'days won') +
+      '</section><section>' + vs(points, 'total points') + '</section><section><h2>Players</h2>' +
+      table(['Player', 'Days', 'Win', 'Loss'], D.players.map(function (p) {
+        var r = rec(p), n = days.filter(function (d) {
+          return playerIds(D.matches.filter(function (m) { return m.date === d; })).indexOf(p.id) >= 0;
+        }).length;
+        return [link(esc(p.name), "profile('" + p.id + "')"), n, r[1], r[2]];
+      })) + '</section>';
+  },
+  Admin: function () {
+    if (!pin) return '<section><form onsubmit="login(event)"><input type="password" name="pin" inputmode="numeric" placeholder="Admin PIN" required><button>Unlock</button></form></section>';
+    var opts = function (list, first) {
+      return '<option value="">' + first + '</option>' + list.map(function (x) {
+        return '<option value="' + x.id + '">' + esc(x.name) + '</option>';
+      }).join('');
+    };
+    var t = opts(D.teams, 'Team chunein');
+    return '<h2>Match result</h2><form onsubmit="send(event,\'match\')">' +
+      '<input type="date" name="date" required><input type="time" name="time" required>' +
+      '<select name="teamA" required>' + t + '</select><input type="number" min="0" name="scoreA" placeholder="Team 1 score" required>' +
+      '<select name="teamB" required>' + t + '</select><input type="number" min="0" name="scoreB" placeholder="Team 2 score" required>' +
+      '<button>Match save karein</button></form>' +
+      '<h2>Team</h2><form onsubmit="send(event,\'team\')"><select name="id">' + opts(D.teams, 'Nayi team') + '</select>' +
+      '<input name="name" placeholder="Team ka naam" required><button>Team save karein</button></form>' +
+      '<h2>Player</h2><form onsubmit="send(event,\'player\')"><select name="id" onchange="fill(this)">' + opts(D.players, 'Naya player') + '</select>' +
+      '<input name="name" placeholder="Player ka naam" required><select name="teamId" required>' + t + '</select>' +
+      '<textarea name="info" placeholder="Age, position, jersey number…"></textarea>' +
+      '<label>Photo <input type="file" name="photo" accept="image/*"></label><button>Player save karein</button></form>' +
+      '<h2>Matches</h2>' + results(sorted(), true);
+  }
+};
+
+function render() {
+  $('theme').textContent = document.documentElement.classList.contains('dark') ? '☀️' : '🌙';
+  $('nav').innerHTML = ['Today', 'History', 'Stats', 'Admin'].map(function (n) {
+    return '<button class="' + (n === page ? 'on' : '') + '" onclick="go(\'' + n + '\')">' + n + '</button>';
+  }).join('');
+  if (D) $('main').innerHTML = views[page]();
+  $('overall').innerHTML = D && page === 'Today' ? overall() : '';
+}
+function overall() {
+  var t = pair(), w = wins(D.matches);
+  if (t.length < 2) return '';
+  var side = function (i) {
+    return '<div class="' + (i ? 'b' : 'a') + '">' + esc(t[i].name) + '<b>' + w[i] + '</b><span>Win ' + w[i] + ', Loss ' + teamRec(t[i].id, D.matches)[2] + '</span></div>';
+  };
+  return '<section><h2>Overall matches</h2><div class="board">' + side(0) + '<span>vs</span>' + side(1) + '</div>' +
+    '<div class="bar" aria-hidden="true"><i style="flex:' + w[0] + '"></i><i style="flex:' + w[1] + '"></i></div></section>';
+}
+function theme() {
+  var dark = document.documentElement.classList.toggle('dark');
+  $('theme').textContent = dark ? '☀️' : '🌙';
+  try { localStorage.setItem('dark', dark ? '1' : ''); } catch (e) {}
+}
+function call(action, data, done) {
+  busy(true);
+  google.script.run
+    .withSuccessHandler(function (d) { busy(false); D = d; done(); })
+    .withFailureHandler(function (e) { busy(false); note(e.message); })
+    .admin(pin, action, data);
+}
+function login(e) {
+  e.preventDefault();
+  pin = e.target.pin.value;
+  busy(true);
+  google.script.run
+    .withSuccessHandler(function () { busy(false); render(); })
+    .withFailureHandler(function (err) { busy(false); pin = ''; note(err.message); })
+    .admin(pin, 'login', {});
+}
+function fill(s) {
+  var p = byId(D.players, s.value), f = s.form;
+  f.elements.name.value = p.name || '';
+  f.teamId.value = p.teamId || '';
+  f.info.value = p.info || '';
+}
+function send(e, action) {
+  e.preventDefault();
+  var f = e.target, d = {};
+  Array.prototype.forEach.call(f.elements, function (x) {
+    if (x.name && x.type !== 'file') d[x.name] = x.value;
+  });
+  if (action === 'match' && (d.teamA === d.teamB || Number(d.scoreA) === Number(d.scoreB)))
+    return note('Do alag teams aur alag score daalein.');
+  var submit = function () {
+    call(action, d, function () { render(); note('Save ho gaya'); });
+  };
+  var file = f.photo && f.photo.files[0];
+  if (!file) return submit();
+  if (file.size > 3e6) return note('Photo 3 MB se chhoti rakhein.');
+  var reader = new FileReader();
+  reader.onload = function () {
+    d.file = { name: file.name, type: file.type, data: reader.result.split(',')[1] };
+    submit();
+  };
+  reader.readAsDataURL(file);
+}
+function delMatch(id) {
+  if (confirm('Ye match delete karein?')) call('delMatch', { id: id }, render);
+}
+try { if (localStorage.getItem('dark')) theme(); } catch (e) {}
+render();
+google.script.run
+  .withSuccessHandler(function (d) { D = d; render(); })
+  .withFailureHandler(function (e) { $('main').textContent = e.message; })
+  .getData();
+</script>
+</body>
+</html>
