@@ -44,12 +44,14 @@ img{width:112px;height:112px;object-fit:cover;border-radius:50%}
 #load{position:fixed;inset:0;z-index:9;display:none;place-content:center;background:rgba(0,0,0,.25)}
 #load i{width:46px;height:46px;border:5px solid #dcecff;border-top-color:#1d5fd0;border-radius:50%;animation:spin .8s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
+.pick{display:flex;flex-wrap:wrap;gap:6px 14px;border:1px solid var(--line);border-radius:12px;padding:8px 12px}
+.share{display:block;margin-top:10px;text-align:center;padding:10px;border-radius:12px;background:#177a43;color:#fff;font-weight:700;text-decoration:none}
 #msg{position:fixed;left:16px;right:16px;bottom:84px;text-align:center;font-weight:700}
 #msg span{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 14px}
 </style>
 </head>
 <body>
-<div class="top"><header><h1>🏐 Volleyball</h1><button id="theme" onclick="theme()" aria-label="Theme badlein"></button></header></div><div id="overall"></div>
+<div class="top"><header><h1 id="title">🏐 Volleyball</h1><button id="theme" onclick="theme()" aria-label="Theme badlein"></button></header></div><div id="overall"></div>
 <main id="main">Load ho raha hai…</main>
 <nav id="nav"></nav>
 <div id="load"><i></i></div>
@@ -153,7 +155,29 @@ function dayCard(d) {
     }).join('') + t.map(function (x, i) {
       var names = playerIds(list, x.id).map(function (id) { return link(esc(byId(D.players, id).name), "openPlayer('" + id + "')"); });
       return '<div class="' + (i ? 'b' : 'a') + '">' + esc(x.name) + ' (' + names.length + '): ' + names.join(', ') + '</div>';
-    }).join('') + '</section>';
+    }).join('') + '<a class="share" target="_blank" rel="noopener" href="https://wa.me/?text=' + encodeURIComponent(shareText(d, list, w)) + '">WhatsApp par share karein</a></section>';
+}
+function shareText(d, list, w) {
+  var t = pair(), name = function (id) { return byId(D.teams, id).name; };
+  return '🏐 ' + (D.settings && D.settings.title || 'Volleyball') + ' - ' + d.split('-').reverse().join('-') + '\n' +
+    (t[0] || {}).name + ' ' + w[0] + ' - ' + w[1] + ' ' + (t[1] || {}).name + '\n' +
+    list.map(function (m, i) { return 'Match ' + (i + 1) + ': ' + m.scoreA + '-' + m.scoreB + ' (' + name(winner(m)) + ' jeeta)'; }).join('\n') +
+    (w[0] === w[1] ? '\nAaj barabar' : '\n🏆 Winner: ' + t[w[0] > w[1] ? 0 : 1].name);
+}
+function picks(key, label) {
+  var last = sorted()[0], on = last ? last[key === 'pa' ? 'playersA' : 'playersB'].split(',') : [];
+  return '<b>' + label + ' ke players</b><div class="pick">' + D.players.map(function (p) {
+    return '<label><input type="checkbox" name="' + key + '" value="' + p.id + '"' + (on.indexOf(p.id) >= 0 ? ' checked' : '') + '> ' + esc(p.name) + '</label>';
+  }).join('') + '</div>';
+}
+function settingsForm() {
+  var c = D.settings || {};
+  return '<h2>Settings</h2><form onsubmit="send(event,\'settings\')">' +
+    '<label>App ka naam <input name="title" value="' + esc(c.title || 'Volleyball') + '" required></label>' +
+    '<label>Team 1 ka rang <input type="color" name="colorA" value="' + esc(c.colorA || '#1d5fd0') + '"></label>' +
+    '<label>Team 2 ka rang <input type="color" name="colorB" value="' + esc(c.colorB || '#d24f10') + '"></label>' +
+    '<label>Match kitne point ka <input type="number" min="1" name="points" value="' + esc(c.points || 15) + '" required></label>' +
+    '<button>Settings save karein</button></form>';
 }
 function openPlayer(id) { page = 'Stats'; who = id; render(); }
 function busy(on) { $('load').style.display = on ? 'grid' : 'none'; }
@@ -213,8 +237,8 @@ var views = {
     var t = opts(D.teams, 'Team chunein');
     return '<h2>Match result</h2><form onsubmit="send(event,\'match\')">' +
       '<input type="date" name="date" required><input type="time" name="time" required>' +
-      '<select name="teamA" required>' + t + '</select><input type="number" min="0" name="scoreA" placeholder="Team 1 score" required>' +
-      '<select name="teamB" required>' + t + '</select><input type="number" min="0" name="scoreB" placeholder="Team 2 score" required>' +
+      '<select name="teamA" required>' + t + '</select><input type="number" min="0" name="scoreA" placeholder="Team 1 score" required>' + picks('pa', 'Team 1') +
+      '<select name="teamB" required>' + t + '</select><input type="number" min="0" name="scoreB" placeholder="Team 2 score" required>' + picks('pb', 'Team 2') +
       '<button>Match save karein</button></form>' +
       '<h2>Team</h2><form onsubmit="send(event,\'team\')"><select name="id">' + opts(D.teams, 'Nayi team') + '</select>' +
       '<input name="name" placeholder="Team ka naam" required><button>Team save karein</button></form>' +
@@ -222,7 +246,7 @@ var views = {
       '<input name="name" placeholder="Player ka naam" required><select name="teamId" required>' + t + '</select>' +
       '<textarea name="info" placeholder="Age, position, jersey number…"></textarea>' +
       '<label>Photo <input type="file" name="photo" accept="image/*"></label><button>Player save karein</button></form>' +
-      '<h2>Matches</h2>' + results(sorted(), true);
+      '<h2>Matches</h2>' + results(sorted(), true) + settingsForm();
   }
 };
 
@@ -231,6 +255,12 @@ function render() {
   $('nav').innerHTML = ['Today', 'History', 'Stats', 'Admin'].map(function (n) {
     return '<button class="' + (n === page ? 'on' : '') + '" onclick="go(\'' + n + '\')">' + n + '</button>';
   }).join('');
+  if (D) {
+    var c = D.settings || {}, root = document.documentElement.style;
+    if (c.colorA) root.setProperty('--a', c.colorA);
+    if (c.colorB) root.setProperty('--b', c.colorB);
+    if (c.title) { document.title = c.title; $('title').textContent = '🏐 ' + c.title; }
+  }
   if (D) $('main').innerHTML = views[page]();
   $('overall').innerHTML = D && page === 'Today' ? overall() : '';
 }
@@ -274,10 +304,22 @@ function send(e, action) {
   e.preventDefault();
   var f = e.target, d = {};
   Array.prototype.forEach.call(f.elements, function (x) {
-    if (x.name && x.type !== 'file') d[x.name] = x.value;
+    if (x.name && x.type !== 'file' && x.type !== 'checkbox') d[x.name] = x.value;
   });
   if (action === 'match' && (d.teamA === d.teamB || Number(d.scoreA) === Number(d.scoreB)))
     return note('Do alag teams aur alag score daalein.');
+  if (action === 'match') {
+    var chosen = function (k) {
+      return Array.prototype.filter.call(f.elements, function (x) { return x.name === k && x.checked; }).map(function (x) { return x.value; });
+    };
+    var a = chosen('pa'), b = chosen('pb');
+    if (!a.length || !b.length) return note('Dono teams ke players tick karein.');
+    if (a.some(function (id) { return b.indexOf(id) >= 0; })) return note('Ek player dono teams mein nahi ho sakta.');
+    var need = Number(D.settings && D.settings.points || 15);
+    if (Math.max(d.scoreA, d.scoreB) < need) return note('Winner ka score kam se kam ' + need + ' hona chahiye.');
+    d.playersA = a.join(',');
+    d.playersB = b.join(',');
+  }
   var submit = function () {
     call(action, d, function () { render(); note('Save ho gaya'); });
   };
