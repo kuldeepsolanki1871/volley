@@ -45,7 +45,20 @@ img{width:112px;height:112px;object-fit:cover;border-radius:50%}
 #load i{width:46px;height:46px;border:5px solid #dcecff;border-top-color:#1d5fd0;border-radius:50%;animation:spin .8s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
 .pick{display:flex;flex-wrap:wrap;gap:6px 14px;border:1px solid var(--line);border-radius:12px;padding:8px 12px}
-.share{display:block;margin-top:10px;text-align:center;padding:10px;border-radius:12px;background:#177a43;color:#fff;font-weight:700;text-decoration:none}
+.adm h2{margin:-14px -14px 14px;padding:12px 14px;border-radius:17px 17px 0 0;background:color-mix(in srgb,var(--acc) 12%,var(--card));color:var(--acc)}
+.adm form{grid-template-columns:1fr 1fr;gap:10px}
+.adm form>*{grid-column:1/-1;min-width:0}
+.adm form>[name=date],.adm form>[name=time]{grid-column:auto}
+.adm input,.adm select,.adm textarea{width:100%;background:var(--bg)}
+.adm input:focus,.adm select:focus,.adm textarea:focus{outline:2px solid var(--acc);border-color:transparent}
+.adm label{font-size:14px;color:var(--mute)}
+.adm input[type=color]{height:46px;padding:4px}
+.adm input[type=checkbox]{width:18px;height:18px;vertical-align:-3px}
+.adm .pick{background:var(--bg)}
+.adm .pick label{color:var(--fg);font-size:15px;padding:4px 0}
+.adm form button{margin-top:4px;padding:14px}
+.adm table{font-size:14px}
+.adm table .link{color:#c62828;display:block}
 #msg{position:fixed;left:16px;right:16px;bottom:84px;text-align:center;font-weight:700}
 #msg span{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 14px}
 </style>
@@ -155,14 +168,7 @@ function dayCard(d) {
     }).join('') + t.map(function (x, i) {
       var names = playerIds(list, x.id).map(function (id) { return link(esc(byId(D.players, id).name), "openPlayer('" + id + "')"); });
       return '<div class="' + (i ? 'b' : 'a') + '">' + esc(x.name) + ' (' + names.length + '): ' + names.join(', ') + '</div>';
-    }).join('') + '<a class="share" target="_blank" rel="noopener" href="https://wa.me/?text=' + encodeURIComponent(shareText(d, list, w)) + '">WhatsApp par share karein</a></section>';
-}
-function shareText(d, list, w) {
-  var t = pair(), name = function (id) { return byId(D.teams, id).name; };
-  return '🏐 ' + (D.settings && D.settings.title || 'Volleyball') + ' - ' + d.split('-').reverse().join('-') + '\n' +
-    (t[0] || {}).name + ' ' + w[0] + ' - ' + w[1] + ' ' + (t[1] || {}).name + '\n' +
-    list.map(function (m, i) { return 'Match ' + (i + 1) + ': ' + m.scoreA + '-' + m.scoreB + ' (' + name(winner(m)) + ' jeeta)'; }).join('\n') +
-    (w[0] === w[1] ? '\nAaj barabar' : '\n🏆 Winner: ' + t[w[0] > w[1] ? 0 : 1].name);
+    }).join('') + '</section>';
 }
 function picks(key, label) {
   var last = sorted()[0], on = last ? last[key === 'pa' ? 'playersA' : 'playersB'].split(',') : [];
@@ -172,12 +178,12 @@ function picks(key, label) {
 }
 function settingsForm() {
   var c = D.settings || {};
-  return '<h2>Settings</h2><form onsubmit="send(event,\'settings\')">' +
+  return '</section><section class="adm"><h2>⚙️ Settings</h2><form onsubmit="send(event,\'settings\')">' +
     '<label>App ka naam <input name="title" value="' + esc(c.title || 'Volleyball') + '" required></label>' +
     '<label>Team 1 ka rang <input type="color" name="colorA" value="' + esc(c.colorA || '#1d5fd0') + '"></label>' +
     '<label>Team 2 ka rang <input type="color" name="colorB" value="' + esc(c.colorB || '#d24f10') + '"></label>' +
     '<label>Match kitne point ka <input type="number" min="1" name="points" value="' + esc(c.points || 15) + '" required></label>' +
-    '<button>Settings save karein</button></form>';
+    '<button>Settings save karein</button></form></section>';
 }
 function openPlayer(id) { page = 'Stats'; who = id; render(); }
 function busy(on) { $('load').style.display = on ? 'grid' : 'none'; }
@@ -235,18 +241,18 @@ var views = {
       }).join('');
     };
     var t = opts(D.teams, 'Team chunein');
-    return '<h2>Match result</h2><form onsubmit="send(event,\'match\')">' +
+    return '<section class="adm"><h2>➕ Match result</h2><form onsubmit="send(event,\'match\')">' +
       '<input type="date" name="date" required><input type="time" name="time" required>' +
       '<select name="teamA" required>' + t + '</select><input type="number" min="0" name="scoreA" placeholder="Team 1 score" required>' + picks('pa', 'Team 1') +
       '<select name="teamB" required>' + t + '</select><input type="number" min="0" name="scoreB" placeholder="Team 2 score" required>' + picks('pb', 'Team 2') +
       '<button>Match save karein</button></form>' +
-      '<h2>Team</h2><form onsubmit="send(event,\'team\')"><select name="id">' + opts(D.teams, 'Nayi team') + '</select>' +
+      '</section><section class="adm"><h2>👥 Team</h2><form onsubmit="send(event,\'team\')"><select name="id">' + opts(D.teams, 'Nayi team') + '</select>' +
       '<input name="name" placeholder="Team ka naam" required><button>Team save karein</button></form>' +
-      '<h2>Player</h2><form onsubmit="send(event,\'player\')"><select name="id" onchange="fill(this)">' + opts(D.players, 'Naya player') + '</select>' +
+      '</section><section class="adm"><h2>🧑 Player</h2><form onsubmit="send(event,\'player\')"><select name="id" onchange="fill(this)">' + opts(D.players, 'Naya player') + '</select>' +
       '<input name="name" placeholder="Player ka naam" required><select name="teamId" required>' + t + '</select>' +
       '<textarea name="info" placeholder="Age, position, jersey number…"></textarea>' +
       '<label>Photo <input type="file" name="photo" accept="image/*"></label><button>Player save karein</button></form>' +
-      '<h2>Matches</h2>' + results(sorted(), true) + settingsForm();
+      '</section><section class="adm"><h2>📋 Matches</h2>' + results(sorted(), true) + settingsForm();
   }
 };
 
